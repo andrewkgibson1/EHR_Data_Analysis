@@ -1,0 +1,919 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4          /****************************************************************************
+5          *****************************************************************************
+6          *** Author: Yuanchao Zheng, M.S., Stanford University
+7          *** Purpose: Create descriptive tables
+8          *** OS: Windows 10 Pro 64-bit
+9          *** Software: SAS 9.4
+10         *** Note:
+11         There are two SAS macros: Getvars and Table_summary. Getvars computes
+12         summary statistics for both categorical and continuous variables.
+13         Table_summary calls Getvars and outputs a summary table.
+14         *** Copyright (C) <2017> <Yuanchao Zheng>
+15         This program is free software: you can redistribute it and/or modify
+16         it under the terms of the GNU General Public License as published by
+17         the Free Software Foundation, either version 3 of the License, or
+18         (at your option) any later version.
+19         This program is distributed in the hope that it will be useful,
+20         but WITHOUT ANY WARRANTY; without even the implied warranty of
+21         MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+22         GNU General Public License for more details.
+23         You should have received a copy of the GNU General Public License
+24         along with this program. If not, see <http://www.gnu.org/licenses/>.
+25         *****************************************************************************
+26         ****************************************************************************/
+27         /****************************************************************************
+28         *** Marco 1: Getvars;
+29         ****************************************************************************/
+30         %macro Getvars(dat=&yourdata.,datout=&output_data.);
+31
+32         proc datasets; delete &datout.;run; quit;
+33
+34         *Get summary statistics for categorical variables;
+35         ***********************************************************;
+36         %if &varlist_cat.^= %then %do;
+37
+38         *count number of categorical variables;
+39         %let nvarlist_cat=%sysfunc(countw(&varlist_cat.));
+40
+41         *for each categorical variable, compute counts and percents;
+42         %do i=1 %to &nvarlist_cat.;
+43         %let var&i.=%scan(&varlist_cat.,&i.);
+44
+45         proc freq data=&dat. noprint; tables &&var&i../missing out=dat_cat_&i.; run;
+46
+47         data dat_cat_&i._2(drop=&&var&i.. COUNT PERCENT);
+48         set dat_cat_&i.;
+49
+50         length xx_variable xx_var_label xx_description xx_type xx_var xx_variable_original $ 100;
+51
+52         output_suborder=5;
+53         xx_variable="%trim(%upcase(&&var&i..))";
+54         xx_var_label=upcase(VLABEL(&&var&i..));
+55         xx_description=strip(vvalue(&&var&i..));
+56         xx_type="count and percent";
+57         xx_var=strip(put(COUNT,16.))||" ("||strip(put(PERCENT, 16.&decimal_max.))||"%"||")";
+58         xx_variable_original="%trim(%upcase(&&var&i..))";
+59
+60         label xx_variable="Variable" xx_var_label="Variable label"
+61         xx_description="Description" xx_type="Type of statistic"
+62         xx_var="Statistic";
+63         format percent 8.1;
+64         if strip(vvalue(&&var&i..)) ^= '0' AND strip(vvalue(&&var&i..)) ^= 'F';
+65         run;
+66
+67         proc append base=&datout. data=dat_cat_&i._2; run;
+68
+69         %end;
+70         proc datasets library=work; delete dat_cat:; run;
+71
+72         %end;
+73
+74         *Get summary statistics for continuous variables;
+75         ***********************************************************;
+76
+77         *part 1: mean and std values;
+78
+79         %if &varlist_cont.^= %then %do;
+80
+81         %let nvarlist_cont=%sysfunc(countw(&varlist_cont.));
+82
+83         %do j=1 %to &nvarlist_cont.;
+84         %let var&j.=%scan(&varlist_cont.,&j.);
+85
+86         proc means data=&dat. noprint; var &&var&j..;
+87         output out=dat_cont1_&j.(drop=_TYPE_ _FREQ_) mean=mean std=std;
+88         run;
+89
+90         data dat_cont1_&j._2(drop=mean std);
+91         set dat_cont1_&j.;
+92         length xx_variable xx_var_label xx_description xx_type xx_var xx_variable_original $ 100;
+93
+94         output_suborder=1;
+95         xx_variable="%trim(%upcase(&&var&j..))";
+96         xx_var_label=strip(upcase(VLABEL(mean)));
+97         xx_description="Continuous";
+98         xx_type="mean and std";
+99         xx_var=strip(put(mean,16.&decimal_max.))||" ("||strip(put(std,
+100        16.&decimal_max.))||")";
+101        xx_variable_original="%trim(%upcase(&&var&j..))";
+102        if xx_var_label="MEAN" then xx_var_label=xx_variable;
+103        label xx_variable="Variable" xx_var_label="Variable label"
+104        xx_description="Description" xx_type="Type of statistic"
+105        xx_var="Statistic";
+106        run;
+107
+108        /*proc append base=&datout. data=dat_cont1_&j._2; run;*/
+109
+110        *part 2: median and IQR, min max;
+111
+112        proc means data=&dat. noprint; var &&var&j..;
+113        output out=dat_cont2_&j.(drop=_TYPE_ _FREQ_)
+114        p50=p50 p25=p25 p75=p75 min=min max=max;
+115        run;
+116
+117        data dat_cont2_&j._2(drop=p50 p25 p75);
+118        set dat_cont2_&j.(drop=min max);
+119        length xx_variable xx_var_label xx_description xx_type xx_var xx_variable_original $ 100;
+120
+121        output_suborder=2;
+122        xx_variable="%trim(%upcase(&&var&j..))";
+123        xx_var_label=strip(upcase(VLABEL(p50)));
+124        xx_description="Continuous";
+125        xx_type="median and IQR";
+126        xx_var=strip(put(p50,16.&decimal_max.))||" ("||strip(put(p25,
+127        16.&decimal_max.))||", "||strip(put(p75, 16.&decimal_max.))||")";
+128        xx_variable_original="%trim(%upcase(&&var&j..))";
+129        if xx_var_label="P50" then xx_var_label=xx_variable;
+130
+131        label xx_variable="Variable" xx_var_label="Variable label"
+132        xx_description="Description" xx_type="Type of statistic"
+133        xx_var="Statistic";
+134        run;
+135
+136        data dat_cont2_&j._3(drop=min max);
+137        set dat_cont2_&j.(drop=p50 p25 p75);
+138        length xx_variable xx_var_label xx_description xx_type xx_var xx_variable_original $ 100;
+139
+140        output_suborder=3;
+141        xx_variable="%trim(%upcase(&&var&j..))";
+142        xx_var_label=strip(upcase(VLABEL(min)));
+143        xx_description="Continuous";
+144        xx_type="min and max";
+145        xx_var="("||strip(put(min, 16.&decimal_max.))||", "||strip(put(max, 16.&decimal_max.))||")";
+146        xx_variable_original="%trim(%upcase(&&var&j..))";
+147        if xx_var_label="MIN" then xx_var_label=xx_variable;
+148
+149        label xx_variable="Variable" xx_var_label="Variable label"
+150        xx_description="Description" xx_type="Type of statistic"
+151        xx_var="Statistic";
+152        run;
+153
+154        proc append base=&datout. data=dat_cont2_&j._2; run;
+155        /*proc append base=&datout. data=dat_cont2_&j._3; run;*/
+156
+157        *part 3: check missingness;
+158        proc format;
+159        value $mchar
+160        " "="Missing"
+161        other="Not Missing"
+162        ;
+163        value mnum
+164        . ="Missing"
+165        other="Not Missing"
+166        ;
+167        run;
+168
+169        data dat_cont_check_&j.;
+170        set &dat.(keep=&&var&j..);
+171        format _CHAR_ $mchar. _NUMERIC_ mnum.;
+172        run;
+173
+174        proc freq data=dat_cont_check_&j. noprint;
+175        tables &&var&j../missing out=dat_cont_check_&j._2;
+176        run;
+177
+178        data dat_cont_check_&j._3(drop=&&var&j.. COUNT PERCENT);
+179        set dat_cont_check_&j._2;
+180        length xx_variable xx_var_label xx_description xx_type xx_var xx_variable_original $ 100;
+181
+182        if vvalue(&&var&j..)="Missing";
+183
+184        output_suborder=4;
+185        xx_variable="%trim(%upcase(&&var&j..))";
+186        xx_var_label=upcase(VLABEL(&&var&j..));
+187        xx_description="Continuous: missing";
+188        xx_type="count and percent";
+189        xx_var=strip(put(COUNT,16.))||" ("||strip(put(PERCENT, 16.&decimal_max.))||"%"||")";
+190        xx_variable_original="%trim(%upcase(&&var&j..))";
+191
+192        label xx_variable="Variable" xx_var_label="Variable label"
+193        xx_description="Description" xx_type="Type of statistic"
+194        xx_var="Statistic";
+195        format percent 8.1;
+196        run;
+197
+198        proc append base=&datout. data=dat_cont_check_&j._3; run;
+199        %end;
+200
+201        proc datasets library=work; delete dat_cont:; run;
+202        %end;
+203
+204        %mend;
+205
+206
+207        /****************************************************************************
+208        *** Marco 2: Table_summary;
+209        ****************************************************************************/
+210
+211        %macro Table_summary(byvar=&group_by.);
+212
+213        /***************************SAS settings***************************/
+214
+215        options missing="" PAGENO=1 label nofmterr formdlim=" ";
+216
+217        *Set SAS formats if there is any external one;
+218        %if &formatsfolder.^= %then %do; libname library &formatsfolder.;%end;
+219
+220        *Set where data to be summarized is stored. Default is SAS work library.;
+221        %if &yourfolder.^= %then %do;
+222        libname datain &yourfolder.;
+223        data &yourdata.; set datain.&yourdata.; run;
+224        %end;
+225        %else %do; data &yourdata.; set work.&yourdata.; run; %end;
+226
+227        *If none of variable is specified as categorical or continuous.;
+228        %if &varlist_cat.= and &varlist_cont.= %then %do;
+229        %put ERROR: no variable is specified.; %return;
+230        %end;
+231
+232        *If no variable output order is specifed, then use the default order.;
+233        %if &output_order.= %then %do;
+234        %let output_order=%sysfunc(catx(%str( ),&varlist_cont., &varlist_cat.));
+235        %end;
+236
+237        /**********************If group_by option is NOT used*******************/
+238
+239        %if &byvar.= %then %do;
+240
+241        *Count the total number of rows;
+242        proc sql; select count(*) into: n_population from &yourdata.; quit;
+243        %let n_population = &n_population.;
+244
+245        *Call the macro getvars to get all statistics;
+246        %getvars(dat=&yourdata., datout=&output_data.)
+247        data &output_data.;
+248        set &output_data.(rename=(xx_var=xx_var_all));
+249        label xx_var_all="All (n=%trim(&n_population.))";
+250        run;
+251
+252        *Create a dataset that contains variable output orders.;
+253        proc datasets; delete table_orders; run;
+254        %let noutput_order=%sysfunc(countw(&output_order.));
+255
+256        data table_orders;
+257        length xx_variable_original $ 100 output_order 8;
+258        xx_variable_original=" "; output_order=0;
+259        output;
+260        run;
+261
+262        %do tableorder=1 %to &noutput_order.;
+263        %let tableorder_var&tableorder.=%scan(&output_order.,&tableorder.);
+264        data table_orders;
+265        set table_orders end=eof;
+266        length xx_variable_original $ 100 output_order 8; output;
+267        if eof then do;
+268        xx_variable_original="%trim(%upcase(&&tableorder_var&tableorder..))";
+269        output_order=&tableorder.;
+270        output;
+271        end;
+272        run;
+273        %end;
+274
+275        data table_orders; set table_orders(where=(output_order^=0)); run;
+276
+277        *Add variable output orders to dataset with all statistics;
+278        *Sort data by specified orders;
+279        proc sort data=&output_data.; by xx_variable_original output_suborder;
+280        proc sort data=table_orders nodupkey; by xx_variable_original; run;
+281        data &output_data.;
+282        merge &output_data.(in=a) table_orders;
+283        by xx_variable_original;
+284        if a;
+285        run;
+286        proc datasets; delete table_orders; run;
+287
+288        proc sort data=&output_data.; by output_order output_suborder; run;
+289        data &output_data.;
+290        set &output_data.(drop=output_order output_suborder xx_variable_original);
+291        if indexc(xx_var_all, '0123456789')=0 then xx_var_all="";
+292        if missing(xx_description) then xx_description="Missing";
+293        if xx_variable=xx_var_label then xx_var_label=" ";
+294        run;
+295
+296        *Output the final summary table;
+297        ods listing close;
+298        options missing="" orientation=landscape number date;
+299        ods rtf bodytitle style=statistical file="&output_data..rtf";
+300        footnote;
+301        title "Descriptive Table";
+302
+303        proc print data=&output_data. label;
+304        var xx_variable xx_description xx_type xx_var_all;
+305        run;
+306
+307        ods rtf close;
+308        title; footnote;
+309        %end;
+310
+311        /**********************If group_by option is used*******************/
+312
+313        %else %do;
+314
+315        *Create a character variable to represent original group-by variable;
+316        *Formatted values will be used if the original variable contains formats.;
+317        data yourdata2;
+318        set &yourdata.;
+319        length &byvar._temp $ 50;
+320
+321        *Create a character variable to represent original group-by variable;
+322        &byvar._temp=strip(vvalue(&byvar.));
+323
+324        *Whether or not delete unspeficied missing values in group-by variable;
+325        %if &group_by_missing.=0 %then %do;
+326        if missing(&byvar._temp) then delete;
+327        %end;
+328        %else %if &group_by_missing.=1 %then %do;
+329        if missing(&byvar._temp) then &byvar._temp="Unspecified Missing";
+330        %end;
+331        run;
+332
+333        %let byvar_old=%trim(&byvar.);
+334        %let byvar=&byvar._temp;
+335
+336        *compute the number of different subpopulations in group-by variable;
+337        proc freq data=yourdata2(keep=&byvar.) noprint;
+338        tables &byvar./out=temp_byvar;
+339        run;
+340        proc sql; select count(*) into: n_byvar from temp_byvar; quit;
+341        %let n_byvar = &n_byvar.;
+342
+343        *for each subpopulation, compute the number of observations;
+344        data _NULL_;
+345        length byvar_formatted obs $ 100;
+346        set temp_byvar;
+347        byvar_formatted=vvalue(&byvar.);
+348        obs="value"||strip(_N_);
+349        obs2="counts"||strip(_N_);
+350        call symput(obs,trim(byvar_formatted)); call symput(obs2,trim(COUNT));
+351        run;
+352
+353        *for each subpopulation, compute all the statistics;
+354        proc datasets; delete table_suborders; run;
+355
+356        %do m=1 %to &n_byvar.;
+357
+358        data temp_data_sub&m.;
+359        set yourdata2;
+360        if strip(upcase(vvalue(&byvar.)))=strip(upcase("&&value&m.."));
+361        run;
+362
+363        %getvars(dat=temp_data_sub&m., datout=temp_Cohort_demo_sub&m.)
+364
+365        data temp_Cohort_demo_sub&m.;
+366        set temp_Cohort_demo_sub&m.(rename=(xx_var=xx_var&m.));
+367        if indexc(xx_var&m., '0123456789')=0 then xx_var&m.="";
+368        label xx_var&m.="%qupcase(&&value&m..) (n=%trim(&&counts&m..))";
+369        run;
+370
+371        proc sort data=temp_Cohort_demo_sub&m.;
+372        by xx_variable_original xx_variable xx_var_label xx_description xx_type;
+373        run;
+374
+375        proc append base=table_suborders
+376        data=temp_Cohort_demo_sub&m.(keep=xx_variable_original xx_variable xx_var_label xx_description xx_type output_suborder);
+377        run;
+378        %end;
+379
+380        *compute the number of total observations, and statistics for all;
+381        proc sql;select count(&byvar.) into: n_population from yourdata2; quit;
+382        %let n_population = &n_population.;
+383
+384        %getvars(dat=yourdata2, datout=temp_cohort_demo_all)
+385
+386        data temp_cohort_demo_all(drop=output_suborder rename=(xx_var=xx_var_all));
+387        set temp_cohort_demo_all;
+388        if indexc(xx_var, '0123456789')=0 then xx_var="";
+389        label xx_var="ALL (n=%trim(&n_population.))";
+390        run;
+391
+392        *Create a dataset that contains variable output orders.;
+393        proc datasets; delete table_orders; run;
+394        %let noutput_order=%sysfunc(countw(&output_order.));
+395        data table_orders;
+396        length xx_variable_original $ 100 output_order 8;
+397        xx_variable_original=" "; output_order=0; output;
+398        run;
+399
+400        %do tableorder=1 %to &noutput_order.;
+401        %let tableorder_var&tableorder.=%scan(&output_order.,&tableorder.);
+402        data table_orders;
+403        set table_orders end=eof;
+404        length xx_variable_original $ 100 output_order 8;
+405        output;
+406        if eof then do;
+407        xx_variable_original="%trim(%upcase(&&tableorder_var&tableorder..))";
+408        output_order=&tableorder.;output;
+409        end;
+410        run;
+411        %end;
+412        data table_orders; set table_orders(where=(output_order^=0)); run;
+413
+414        proc sort data=table_orders nodupkey; by xx_variable_original; run;
+415        proc sort data=table_suborders nodup;
+416        by xx_variable_original xx_variable xx_var_label xx_description xx_type; run;
+417
+418        data orders;
+419        merge table_orders(in=a) table_suborders;
+420        by xx_variable_original;
+421        if a;
+422        run;
+423
+424        *Add variable output orders to dataset with all statistics;
+425        proc sort data=orders nodup;
+426        by xx_variable_original xx_variable xx_var_label xx_description xx_type; run;
+427
+428        proc sort data=temp_cohort_demo_all;
+429        by xx_variable_original xx_variable xx_var_label xx_description xx_type; run;
+430
+431        data &output_data.;
+432
+433        %if n_byvar.>1 %then %do;
+434        merge orders(in=a) temp_cohort_demo_all
+435        temp_Cohort_demo_sub1 - temp_Cohort_demo_sub&n_byvar.;
+436        %end;
+437        %else %if n_byvar.=1 %then %do;
+438        merge orders(in=a) temp_cohort_demo_all temp_Cohort_demo_sub1;
+439        %end;
+440
+441        by xx_variable_original xx_variable xx_var_label xx_description xx_type;
+442        if a;
+443        run;
+444
+445        proc sort data=&output_data.; by output_order output_suborder; run;
+446        data &output_data.(drop=xx_variable_original output_order output_suborder);
+447        set &output_data.;
+448        if missing(xx_description) then xx_description="Missing";
+449        if xx_variable=xx_var_label then xx_var_label=" ";
+450        run;
+451
+452        *Check whether there is any missing value in the group-by variable.;
+453        proc sql;
+454        select count(*) into: nmiss1 from &yourdata.;
+455        select count(*) into: nmiss2 from yourdata2;
+456        quit;
+457        %let nmiss=%eval(&nmiss1.-&nmiss2.);
+458        %let nmiss=%trim(&nmiss.);
+459
+460        *Delete unnecessary datasets;
+461        proc datasets library=work;
+462        delete orders table_orders table_suborders yourdata2 temp:;
+463        run;
+464
+465        *Output the final summary table;
+466        ods listing close;
+467        options missing="" orientation=landscape number date;
+468        ods rtf bodytitle style=statistical file="&output_data..rtf";
+469
+470        title "Descriptive Table by Variable &byvar_old.";
+471        %if &group_by_missing.=0 %then %do;
+472        footnote "NOTE: there are &nmiss. observations deleted due to missing values in the variable &byvar_old.";
+473        %end;
+474
+475        proc print data=&output_data. label;
+476        %if n_byvar.>1 %then %do;
+477        var xx_variable xx_description  xx_var_all xx_var1-xx_var&n_byvar.;
+478        %end;
+479        %else %if n_byvar.=1 %then %do;
+480        var xx_variable xx_description  xx_var_all xx_var1;
+481        %end;
+482        run;
+483
+484        ods rtf close;
+485        title;footnote;
+486        %end;
+487        %mend;
+488
+489        /* caller: mock cohort shaped like the Smoking_and_Lab_Covariates.sas call */
+490        data cohort_cov;
+491        input age gender $ race $ smoke $;
+492        datalines;
+503        ;
+504        run;
+
+NOTE: The data set WORK.COHORT_COV has 10 observations and 4 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+505
+506        %let yourdata=cohort_cov;
+507        %let output_data=table1;
+508        %let formatsfolder=;
+509        %let yourfolder=;
+510        %let decimal_max=1;
+511        %let varlist_cat = gender race smoke ;
+512        %let varlist_cont = age ;
+513        %let output_order = age gender race smoke ;
+514        %let group_by=;
+515        %let group_by_missing=0;
+516        %Table_summary;
+NOTE: Option FORMDLIM changed to  .
+
+NOTE: There were 10 observations read from the data set WORK.COHORT_COV.
+NOTE: The data set WORK.COHORT_COV has 10 observations and 4 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: 
+                       Directory
+
+       Libref             WORK
+       Engine             PARQUET
+       Physical Name      /tmp/work/r_0efdaa260ee54603bb3c119e6ff48692/work/652d46ba-a6d2-4581-943c-b42362a528a0
+       Filename           /tmp/work/r_0efdaa260ee54603bb3c119e6ff48692/work/652d46ba-a6d2-4581-943c-b42362a528a0
+
+       #    Name                             Member Type  File Size  Last Modified
+       --------------------------------------------------------------------------------
+       1    COHORT_COV                       DATA               4KB  12/14/2026 19:40:02
+
+NOTE: The file WORK.TABLE1 (memtype=DATA) was not found, but appears on a DELETE statement.
+NOTE: PROCEDURE DATASETS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: The data set WORK.DAT_CAT_1 has 2 observations and 3 variables.
+NOTE: PROCEDURE FREQ used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 2 observations read from the data set WORK.DAT_CAT_1.
+NOTE: The data set WORK.DAT_CAT_1_2 has 1 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Appending WORK.DAT_CAT_1_2 to WORK.TABLE1.
+NOTE: BASE data set does not exist. DATA file is being copied to BASE file.
+NOTE: There were 1 observations read from the data set WORK.DAT_CAT_1_2.
+NOTE: The data set WORK.TABLE1 has 1 observations and 7 variables.
+NOTE: PROCEDURE APPEND used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: The data set WORK.DAT_CAT_2 has 3 observations and 3 variables.
+NOTE: PROCEDURE FREQ used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 3 observations read from the data set WORK.DAT_CAT_2.
+NOTE: The data set WORK.DAT_CAT_2_2 has 3 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Appending WORK.DAT_CAT_2_2 to WORK.TABLE1.
+NOTE: There were 3 observations read from the data set WORK.DAT_CAT_2_2.
+NOTE: 3 observations added.
+NOTE: The data set WORK.TABLE1 has 4 observations and 7 variables.
+NOTE: PROCEDURE APPEND used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: The data set WORK.DAT_CAT_3 has 3 observations and 3 variables.
+NOTE: PROCEDURE FREQ used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 3 observations read from the data set WORK.DAT_CAT_3.
+NOTE: The data set WORK.DAT_CAT_3_2 has 3 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Appending WORK.DAT_CAT_3_2 to WORK.TABLE1.
+NOTE: There were 3 observations read from the data set WORK.DAT_CAT_3_2.
+NOTE: 3 observations added.
+NOTE: The data set WORK.TABLE1 has 7 observations and 7 variables.
+NOTE: PROCEDURE APPEND used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: 
+                       Directory
+
+       Libref             WORK
+       Engine             PARQUET
+       Physical Name      /tmp/work/r_0efdaa260ee54603bb3c119e6ff48692/work/652d46ba-a6d2-4581-943c-b42362a528a0
+       Filename           /tmp/work/r_0efdaa260ee54603bb3c119e6ff48692/work/652d46ba-a6d2-4581-943c-b42362a528a0
+
+       #    Name                             Member Type  File Size  Last Modified
+       --------------------------------------------------------------------------------
+       1    COHORT_COV                       DATA               4KB  12/14/2026 19:40:02
+       2    DAT_CAT_1                        DATA               3KB  12/14/2026 19:40:02
+       3    DAT_CAT_1_2                      DATA               6KB  12/14/2026 19:40:02
+       4    DAT_CAT_2                        DATA               3KB  12/14/2026 19:40:02
+       5    DAT_CAT_2_2                      DATA               6KB  12/14/2026 19:40:02
+       6    DAT_CAT_3                        DATA               3KB  12/14/2026 19:40:02
+       7    DAT_CAT_3_2                      DATA               6KB  12/14/2026 19:40:02
+       8    TABLE1                           DATA               6KB  12/14/2026 19:40:02
+
+NOTE: Deleting WORK.DAT_CAT_1 (memtype=DATA).
+NOTE: Deleting WORK.DAT_CAT_1_2 (memtype=DATA).
+NOTE: Deleting WORK.DAT_CAT_2 (memtype=DATA).
+NOTE: Deleting WORK.DAT_CAT_2_2 (memtype=DATA).
+NOTE: Deleting WORK.DAT_CAT_3 (memtype=DATA).
+NOTE: Deleting WORK.DAT_CAT_3_2 (memtype=DATA).
+NOTE: PROCEDURE DATASETS used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: The data set WORK.DAT_CONT1_1 has 1 observations and 2 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 1 observations read from the data set WORK.DAT_CONT1_1.
+NOTE: The data set WORK.DAT_CONT1_1_2 has 1 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: The data set WORK.DAT_CONT2_1 has 1 observations and 5 variables.
+NOTE: PROCEDURE MEANS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 1 observations read from the data set WORK.DAT_CONT2_1.
+NOTE: The data set WORK.DAT_CONT2_1_2 has 1 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+
+NOTE: There were 1 observations read from the data set WORK.DAT_CONT2_1.
+NOTE: The data set WORK.DAT_CONT2_1_3 has 1 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Appending WORK.DAT_CONT2_1_2 to WORK.TABLE1.
+NOTE: There were 1 observations read from the data set WORK.DAT_CONT2_1_2.
+NOTE: 1 observations added.
+NOTE: The data set WORK.TABLE1 has 8 observations and 7 variables.
+NOTE: PROCEDURE APPEND used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: Format $MCHAR has been output.
+NOTE: Format MNUM has been output.
+NOTE: PROCEDURE FORMAT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 10 observations read from the data set WORK.COHORT_COV.
+NOTE: The data set WORK.DAT_CONT_CHECK_1 has 10 observations and 1 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: The data set WORK.DAT_CONT_CHECK_1_2 has 1 observations and 3 variables.
+NOTE: PROCEDURE FREQ used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 1 observations read from the data set WORK.DAT_CONT_CHECK_1_2.
+NOTE: The data set WORK.DAT_CONT_CHECK_1_3 has 0 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Appending WORK.DAT_CONT_CHECK_1_3 to WORK.TABLE1.
+NOTE: There were 0 observations read from the data set WORK.DAT_CONT_CHECK_1_3.
+NOTE: 0 observations added.
+NOTE: The data set WORK.TABLE1 has 8 observations and 7 variables.
+NOTE: PROCEDURE APPEND used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: 
+                       Directory
+
+       Libref             WORK
+       Engine             PARQUET
+       Physical Name      /tmp/work/r_0efdaa260ee54603bb3c119e6ff48692/work/652d46ba-a6d2-4581-943c-b42362a528a0
+       Filename           /tmp/work/r_0efdaa260ee54603bb3c119e6ff48692/work/652d46ba-a6d2-4581-943c-b42362a528a0
+
+       #    Name                             Member Type  File Size  Last Modified
+       --------------------------------------------------------------------------------
+       1    COHORT_COV                       DATA               4KB  12/14/2026 19:40:02
+       2    DAT_CONT1_1                      DATA               2KB  12/14/2026 19:40:02
+       3    DAT_CONT1_1_2                    DATA               6KB  12/14/2026 19:40:02
+       4    DAT_CONT2_1                      DATA               3KB  12/14/2026 19:40:02
+       5    DAT_CONT2_1_2                    DATA               6KB  12/14/2026 19:40:02
+       6    DAT_CONT2_1_3                    DATA               6KB  12/14/2026 19:40:02
+       7    DAT_CONT_CHECK_1                 DATA               2KB  12/14/2026 19:40:02
+       8    DAT_CONT_CHECK_1_2               DATA               2KB  12/14/2026 19:40:02
+       9    DAT_CONT_CHECK_1_3               DATA               4KB  12/14/2026 19:40:02
+       10   FORMATS                          CATALOG
+       11   TABLE1                           DATA               6KB  12/14/2026 19:40:02
+
+NOTE: Deleting WORK.DAT_CONT1_1 (memtype=DATA).
+NOTE: Deleting WORK.DAT_CONT1_1_2 (memtype=DATA).
+NOTE: Deleting WORK.DAT_CONT2_1 (memtype=DATA).
+NOTE: Deleting WORK.DAT_CONT2_1_2 (memtype=DATA).
+NOTE: Deleting WORK.DAT_CONT2_1_3 (memtype=DATA).
+NOTE: Deleting WORK.DAT_CONT_CHECK_1 (memtype=DATA).
+NOTE: Deleting WORK.DAT_CONT_CHECK_1_2 (memtype=DATA).
+NOTE: Deleting WORK.DAT_CONT_CHECK_1_3 (memtype=DATA).
+NOTE: PROCEDURE DATASETS used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+
+NOTE: There were 8 observations read from the data set WORK.TABLE1.
+NOTE: The data set WORK.TABLE1 has 8 observations and 7 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: 
+                       Directory
+
+       Libref             WORK
+       Engine             PARQUET
+       Physical Name      /tmp/work/r_0efdaa260ee54603bb3c119e6ff48692/work/652d46ba-a6d2-4581-943c-b42362a528a0
+       Filename           /tmp/work/r_0efdaa260ee54603bb3c119e6ff48692/work/652d46ba-a6d2-4581-943c-b42362a528a0
+
+       #    Name                             Member Type  File Size  Last Modified
+       --------------------------------------------------------------------------------
+       1    COHORT_COV                       DATA               4KB  12/14/2026 19:40:02
+       2    FORMATS                          CATALOG
+       3    TABLE1                           DATA               6KB  12/14/2026 19:40:02
+
+NOTE: The file WORK.TABLE_ORDERS (memtype=DATA) was not found, but appears on a DELETE statement.
+NOTE: PROCEDURE DATASETS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: The data set WORK.TABLE_ORDERS has 1 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 1 observations read from the data set WORK.TABLE_ORDERS.
+NOTE: The data set WORK.TABLE_ORDERS has 2 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+
+NOTE: There were 2 observations read from the data set WORK.TABLE_ORDERS.
+NOTE: The data set WORK.TABLE_ORDERS has 3 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+
+NOTE: There were 3 observations read from the data set WORK.TABLE_ORDERS.
+NOTE: The data set WORK.TABLE_ORDERS has 4 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+
+NOTE: There were 4 observations read from the data set WORK.TABLE_ORDERS.
+NOTE: The data set WORK.TABLE_ORDERS has 5 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+
+NOTE: There were 4 observations read from the data set WORK.TABLE_ORDERS.
+      WHERE output_order not = 0;
+NOTE: The data set WORK.TABLE_ORDERS has 4 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: There were 8 observations read from the data set WORK.TABLE1.
+NOTE: The data set WORK.TABLE1 has 8 observations and 7 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: There were 4 observations read from the data set WORK.TABLE_ORDERS.
+NOTE: 0 observations with duplicate key values were deleted.
+NOTE: The data set WORK.TABLE_ORDERS has 4 observations and 2 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+
+NOTE: There were 8 observations read from the data set WORK.TABLE1.
+NOTE: There were 4 observations read from the data set WORK.TABLE_ORDERS.
+NOTE: The data set WORK.TABLE1 has 8 observations and 8 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.03 seconds
+      cpu time            0.03 seconds
+      
+
+NOTE: 
+                       Directory
+
+       Libref             WORK
+       Engine             PARQUET
+       Physical Name      /tmp/work/r_0efdaa260ee54603bb3c119e6ff48692/work/652d46ba-a6d2-4581-943c-b42362a528a0
+       Filename           /tmp/work/r_0efdaa260ee54603bb3c119e6ff48692/work/652d46ba-a6d2-4581-943c-b42362a528a0
+
+       #    Name                             Member Type  File Size  Last Modified
+       --------------------------------------------------------------------------------
+       1    COHORT_COV                       DATA               4KB  12/14/2026 19:40:02
+       2    FORMATS                          CATALOG
+       3    TABLE1                           DATA               7KB  12/14/2026 19:40:02
+       4    TABLE_ORDERS                     DATA               3KB  12/14/2026 19:40:02
+
+NOTE: Deleting WORK.TABLE_ORDERS (memtype=DATA).
+NOTE: PROCEDURE DATASETS used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: There were 8 observations read from the data set WORK.TABLE1.
+NOTE: The data set WORK.TABLE1 has 8 observations and 8 variables.
+NOTE: PROCEDURE SORT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+
+NOTE: There were 8 observations read from the data set WORK.TABLE1.
+NOTE: The data set WORK.TABLE1 has 8 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+NOTE: Option ORIENTATION changed to LANDSCAPE.
+WARNING: Style STATISTICAL not found; ODS RTF uses its default style instead.
+
+NOTE: There were 8 observations read from the data set WORK.TABLE1.
+NOTE: PROCEDURE PRINT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+NOTE: ODS RTF: wrote report to /tmp/work/r_0efdaa260ee54603bb3c119e6ff48692/table1.rtf.
+517
+518        ods listing;
+519        proc print data=table1 label noobs; run;
+
+NOTE: There were 8 observations read from the data set WORK.TABLE1.
+NOTE: PROCEDURE PRINT used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+

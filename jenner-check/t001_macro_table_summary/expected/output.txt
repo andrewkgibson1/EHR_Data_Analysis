@@ -1,0 +1,19 @@
+                                                   The Jenner System               19:40 Monday, December 14, 2026     1
+
+
+--------
+      10
+                                                                                   19:40 Monday, December 14, 2026     2
+
+                                 Variable
+                     Variable     label      Description    Type of statistic    All (n=10)
+
+                      AGE                    Continuous     median and IQR       59.5 (52.0, 66.0)
+                      GENDER                 M              count and percent    5 (50.0%)
+                      RACE                   B              count and percent    3 (30.0%)
+                      RACE                   O              count and percent    1 (10.0%)
+                      RACE                   W              count and percent    6 (60.0%)
+                      SMOKE                  Current        count and percent    2 (20.0%)
+                      SMOKE                  Former         count and percent    4 (40.0%)
+                      SMOKE                  Never          count and percent    4 (40.0%)
+

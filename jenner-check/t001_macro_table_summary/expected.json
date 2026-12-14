@@ -1,0 +1,24 @@
+{
+  "_captured_at": "2026-12-14T19:40:25.246984+00:00",
+  "_captured_run_id": "r_0efdaa260ee54603bb3c119e6ff48692",
+  "status": "ok",
+  "exit_code": 1,
+  "log_contains": [
+    "NOTE: Format $MCHAR has been output.",
+    "NOTE: The data set WORK.TABLE1 has 8 observations and 7 variables.",
+    "NOTE: Appending WORK.DAT_CONT2_1_2 to WORK.TABLE1."
+  ],
+  "log_does_not_contain": [
+    "ERROR 180-322",
+    "ERROR: Statement",
+    "ERROR: File",
+    "ERROR: A character",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [
+      "Style STATISTICAL not found; ODS RTF uses its default style instead."
+    ],
+    "runtime_warnings": []
+  }
+}

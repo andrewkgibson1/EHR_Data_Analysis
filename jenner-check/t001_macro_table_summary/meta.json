@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_macro_table_summary",
+  "source_file": "Table_1_Macro.sas",
+  "source_blob_sha": "a5390c40af178b43981fb517a858c459e5e8de89",
+  "source_commit": "50a40ca2b86b4f6c592790db1e3a4419a24b8564",
+  "notes": "Getvars/Table_summary macros with their code unchanged except the word %getvars in one star comment (macro triggers expand inside * comments); caller appended with a 10-row mock cohort mirroring the call in Smoking_and_Lab_Covariates.sas, plus ods listing and proc print to show the table."
+}
